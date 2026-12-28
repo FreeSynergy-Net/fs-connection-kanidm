@@ -103,15 +103,31 @@ impl Record {
     }
 }
 
-/// Refuses `text` when it holds one of the non-empty `secrets`.
+/// The shortest base64 body line of a PEM secret that is looked for on its own (shorter lines say nothing).
+const PEM_LINE_MIN: usize = 16;
+
+/// Whether `text` holds `secret`, or, when `secret` is a PEM block, one of its base64 body lines.
+fn holds(text: &str, secret: &str) -> bool {
+    if secret.is_empty() {
+        return false;
+    }
+    if text.contains(secret) {
+        return true;
+    }
+    secret.contains("-----BEGIN")
+        && secret
+            .lines()
+            .map(str::trim)
+            .filter(|line| line.len() >= PEM_LINE_MIN && !line.starts_with("-----"))
+            .any(|line| text.contains(line))
+}
+
+/// Refuses `text` when it holds one of the non-empty `secrets` (a PEM block also by any single body line of it).
 ///
 /// # Errors
 /// [`RecordError::Secret`] with the position of the first secret found.
 pub fn refuse_secrets(text: &str, secrets: &[&str]) -> Result<(), RecordError> {
-    match secrets
-        .iter()
-        .position(|s| !s.is_empty() && text.contains(s))
-    {
+    match secrets.iter().position(|s| holds(text, s)) {
         Some(at) => Err(RecordError::Secret(at)),
         None => Ok(()),
     }

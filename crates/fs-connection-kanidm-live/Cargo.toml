@@ -17,7 +17,7 @@ sha2 = "0.11"
 toml = "1"
 time = "0.3"
 rcgen = "0.13"
-rustix = { version = "1", features = ["process", "rand"] }
+rustix = { version = "1", features = ["fs", "process", "rand"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 flate2 = "1"
 tar = "0.4"

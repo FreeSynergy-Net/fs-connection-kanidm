@@ -77,3 +77,19 @@ fn the_release_files_are_copied_once_with_mode_0600_and_a_link_is_refused() {
         );
     }
 }
+
+#[test]
+fn a_link_source_is_refused_at_the_open_itself() {
+    use fs_connection_kanidm_live::stage_release;
+    let from = tempfile::tempdir().unwrap();
+    let into = tempfile::tempdir().unwrap();
+    std::fs::write(from.path().join("real"), b"abc").unwrap();
+    std::os::unix::fs::symlink(from.path().join("real"), from.path().join("link")).unwrap();
+    let err = stage_release(from.path(), into.path(), &["link"]).unwrap_err();
+    assert!(
+        matches!(&err, ReleaseError::Io(m) if m == "link: a link is refused"),
+        "{err:?}"
+    );
+    // nothing was copied
+    assert!(!into.path().join("link").exists());
+}

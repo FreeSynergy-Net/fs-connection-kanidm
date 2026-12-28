@@ -15,3 +15,4 @@
 - [ ] Card CK-16 (28.12.2026): the rendering of the config and the values of `service.toml` are a second copy of what `fs-os-unix-peer` has (the service files part: the spec, the render, the checked names and roots). Use that part once it is released and delete `render.rs` here (no copy, no wrapper).
 - [ ] Card CK-17 (28.12.2026): the values of `service.toml` are read through the `ServiceSpec` of `fs-os-unix-peer` once it is released, so the live run checks the same derived names and roots as the installer.
 - [ ] Card CK-18 (28.12.2026): `gpg` is run from an absolute place (`/usr/bin/gpg`, `/usr/local/bin/gpg`); the OpenPGP crate (card CK-8) replaces the program altogether.
+- [x] (28.12.2026) Done: the source release files are opened with `NOFOLLOW` and judged by the open handle (`stage_release`); a PEM secret is also found by any single body line (`refuse_secrets`).

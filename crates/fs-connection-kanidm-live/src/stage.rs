@@ -1,6 +1,6 @@
 //! The release files, copied ONCE into the run root; every later check and the unpacking read only the copies.
 //!
-//! Pattern: Snapshot + Guard - the four files of the release are read from `--release-dir` exactly once, by one open handle each (a link or a
+//! Pattern: Snapshot + Guard - the four files of the release are read from `--release-dir` exactly once, by one open handle each, opened with `NOFOLLOW` (a link or a
 //! file that is not a regular file is refused), and written with `O_EXCL` and mode 0600 into a folder of the run root that only this person can
 //! enter. The signature, the digest and the unpacking then work on the copies, so the original cannot change between the check and the use.
 
@@ -8,6 +8,8 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+
+use rustix::fs::{Mode, OFlags};
 
 use crate::ReleaseError;
 
@@ -25,15 +27,20 @@ pub fn stage_release(from: &Path, into: &Path, names: &[&str]) -> Result<(), Rel
             return Err(ReleaseError::Io(format!("`{name}` is not one plain name")));
         }
         let source = from.join(name);
-        let linked = std::fs::symlink_metadata(&source)
-            .map_err(|e| ReleaseError::Io(format!("{name}: {e}")))?
-            .file_type()
-            .is_symlink();
-        if linked {
-            return Err(ReleaseError::Io(format!("{name}: a link is refused")));
-        }
-        let mut reader =
-            File::open(&source).map_err(|e| ReleaseError::Io(format!("{name}: {e}")))?;
+        // One open, no path read twice: `NOFOLLOW` makes a link fail at the open itself (no lstat before it that a swap could slip behind).
+        let fd = rustix::fs::open(
+            &source,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|e| {
+            if e == rustix::io::Errno::LOOP {
+                ReleaseError::Io(format!("{name}: a link is refused"))
+            } else {
+                ReleaseError::Io(format!("{name}: {e}"))
+            }
+        })?;
+        let mut reader = File::from(fd);
         let regular = reader
             .metadata()
             .map_err(|e| ReleaseError::Io(format!("{name}: {e}")))?
