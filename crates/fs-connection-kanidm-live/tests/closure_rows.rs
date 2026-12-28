@@ -156,7 +156,7 @@ fn a_set_with_two_files_of_one_name_or_too_many_is_refused() {
 fn a_set_without_a_need_is_one_group_per_file() {
     let set = vec![facts("a", "1", "", ""), facts("b", "1", "a\n", "")];
     let plan = solve(&set).expect("plan");
-    assert!(plan.unmet.is_empty());
+    assert_eq!(plan.unmet, Vec::new());
     assert_eq!(
         plan.groups,
         vec![vec!["a".to_owned()], vec!["b".to_owned()]]
