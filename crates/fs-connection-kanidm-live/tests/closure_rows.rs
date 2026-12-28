@@ -1,4 +1,7 @@
 //! Rows of the closure of a set of rpm files: the lines of `rpm -qp`, the versions, the cycle and the files nobody answers.
+//!
+//! Pattern: Table of rows.
+#![cfg(unix)]
 
 use fs_connection_kanidm_live::{
     ClosureError, MAX_LINES, MAX_PACKAGES, Op, PackageFacts, compare_versions, parse_provides,
