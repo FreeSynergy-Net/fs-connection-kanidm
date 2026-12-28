@@ -92,9 +92,12 @@ fn split_line(line: &str) -> Result<(String, Option<(Op, String)>), ClosureError
     }
 }
 
-/// A requirement the operating system answers, not another file of the set: an `rpmlib(...)` feature, a file path, a shared object.
+/// A requirement the operating system answers, not another file of the set: an `rpmlib(...)` or `rtld(...)` feature, a file path, a shared object.
 fn is_system(name: &str) -> bool {
-    name.starts_with("rpmlib(") || name.starts_with('/') || name.contains(".so")
+    name.starts_with("rpmlib(")
+        || name.starts_with("rtld(")
+        || name.starts_with('/')
+        || name.contains(".so")
 }
 
 /// Reads the answer of `rpm -qp --requires`; the lines the system answers are left out.

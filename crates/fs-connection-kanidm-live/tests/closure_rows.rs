@@ -57,7 +57,7 @@ fn people() -> Vec<PackageFacts> {
 
 #[test]
 fn the_lines_the_system_answers_are_left_out() {
-    let text = "rpmlib(PayloadIsZstd) <= 5.4.18-1\n/bin/sh\nlibc.so.6()(64bit)\nfs-starter >= 0.8.0\nfreesynergy-filesystem\n";
+    let text = "rpmlib(PayloadIsZstd) <= 5.4.18-1\nrtld(GNU_HASH)\n/bin/sh\nlibc.so.6()(64bit)\nfs-starter >= 0.8.0\nfreesynergy-filesystem\n";
     let got = parse_requires(text).expect("parse");
     let names: Vec<&str> = got.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["fs-starter", "freesynergy-filesystem"]);
