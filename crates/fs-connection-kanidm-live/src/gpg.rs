@@ -101,8 +101,23 @@ pub fn primary_fingerprint(colons: &str) -> Option<String> {
     None
 }
 
+/// The places `gpg` is taken from: absolute paths only, never a search of `PATH`.
+const GPG_PLACES: [&str; 2] = ["/usr/bin/gpg", "/usr/local/bin/gpg"];
+
+/// The first of `places` that is a regular file.
+///
+/// # Errors
+/// [`SignatureRefusal::Run`] when none exists.
+pub fn gpg_program<'a>(places: &[&'a str]) -> Result<&'a str, SignatureRefusal> {
+    places
+        .iter()
+        .copied()
+        .find(|place| Path::new(place).is_absolute() && Path::new(place).is_file())
+        .ok_or_else(|| SignatureRefusal::Run("no gpg at an absolute path".to_owned()))
+}
+
 fn gpg(home: &Path, args: &[&str]) -> Result<String, SignatureRefusal> {
-    let out = Command::new("gpg")
+    let out = Command::new(gpg_program(&GPG_PLACES)?)
         .env_clear()
         .arg("--batch")
         .arg("--homedir")

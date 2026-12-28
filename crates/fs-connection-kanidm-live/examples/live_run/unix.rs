@@ -7,14 +7,16 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use fs_connection_kanidm_live::{
-    OwnChild, Record, RunId, RunLayout, Sums, refuse_secrets, render, service_values,
-    set_bind_address, throwaway_tls, throwaway_vault, unpack_release, verify_file, verify_with_gpg,
-    wait_ready,
+    OwnChild, Record, RunGuard, RunId, RunLayout, Sums, log_for_records, refuse_secrets, render,
+    service_values, set_bind_address, stage_release, throwaway_tls, throwaway_vault,
+    unpack_release, verify_file, verify_with_gpg, wait_ready,
 };
 
 type Failure = Box<dyn std::error::Error>;
 
 const TARBALL: &str = "kanidm-1.12.1-linux-x86_64.tar.gz";
+const SUMS: &str = "SHA256SUMS.txt";
+const SUMS_SIGNATURE: &str = "SHA256SUMS.txt.asc";
 
 fn flag(args: &[String], name: &str) -> Result<PathBuf, Failure> {
     let at = args
@@ -56,15 +58,25 @@ fn run(
     layout: &RunLayout,
     record: &mut Record,
     secrets: &mut Vec<String>,
-    child: &mut Option<OwnChild>,
+    guard: &mut RunGuard,
 ) -> Result<(), Failure> {
-    let release_dir = flag(args, "--release-dir")?;
-    let sums = Sums::parse(&fs::read_to_string(release_dir.join("SHA256SUMS.txt"))?)?;
+    // The four release files are read ONCE from the release folder; the checks and the unpacking read only the copies in the run root.
+    let staged = layout.root.join("staged");
+    fs::create_dir(&staged)?;
+    fs::set_permissions(&staged, fs::Permissions::from_mode(0o700))?;
+    let signature = format!("{TARBALL}.asc");
+    stage_release(
+        &flag(args, "--release-dir")?,
+        &staged,
+        &[TARBALL, SUMS, &signature, SUMS_SIGNATURE],
+    )?;
+    let release_dir = staged;
+    let sums = Sums::parse(&fs::read_to_string(release_dir.join(SUMS))?)?;
     let fingerprint = expected_fingerprint(&flag(args, "--mirror-toml")?)?;
     let gnupg = layout.root.join("gnupg");
     fs::create_dir(&gnupg)?;
     fs::set_permissions(&gnupg, fs::Permissions::from_mode(0o700))?;
-    for name in [TARBALL, "SHA256SUMS.txt"] {
+    for name in [TARBALL, SUMS] {
         verify_with_gpg(
             &gnupg,
             &flag(args, "--key")?,
@@ -124,10 +136,20 @@ fn run(
     for (key, value) in layout.child_env() {
         command.env(key, value);
     }
-    let started = command.spawn()?;
-    let own = OwnChild::capture(started.id(), &fs::canonicalize(&server)?)?;
+    let mut started = command.spawn()?;
+    let own = match fs::canonicalize(&server)
+        .map_err(Failure::from)
+        .and_then(|program| OwnChild::capture(started.id(), &program).map_err(Failure::from))
+    {
+        Ok(own) => own,
+        Err(why) => {
+            // The child is the one this function just started: it is stopped here, since the guard does not know it yet.
+            let _ = started.kill();
+            return Err(why);
+        }
+    };
     write_private(&layout.root.join("server.pid"), &own.to_text())?;
-    *child = Some(own);
+    guard.keep_child(own);
     wait_ready(
         &format!("https://localhost:{port}"),
         &tls.ca_pem,
@@ -146,15 +168,21 @@ pub fn main() -> Result<(), Failure> {
     let layout = RunLayout::new(&flag(&args, "--base")?, &id)?;
     let lock = layout.root.parent().ok_or("no base")?.join("run.lock");
     layout.create()?;
-    write_private(&lock, &format!("{}\n", id.as_str())).map_err(
-        |_| "another run holds the lock (one run at a time); a stale lock is removed by its owner",
-    )?;
-    let (mut record, mut secrets, mut child) = (Record::new(), Vec::new(), None);
-    let result = run(&args, &layout, &mut record, &mut secrets, &mut child);
+    if write_private(&lock, &format!("{}\n", id.as_str())).is_err() {
+        let _ = fs::remove_dir_all(&layout.root);
+        return Err(
+            "another run holds the lock (one run at a time); a stale lock is removed by its owner"
+                .into(),
+        );
+    }
+    // From here on every way out of this function removes the run root and the lock and stops only the own child.
+    let mut guard = RunGuard::new(&layout, lock);
+    let (mut record, mut secrets) = (Record::new(), Vec::new());
+    let result = run(&args, &layout, &mut record, &mut secrets, &mut guard);
     if let Err(why) = &result {
         record.step("run", "red", &why.to_string())?;
     }
-    if let Some(own) = &child {
+    if let Some(own) = guard.child() {
         record.step(
             "stop-server",
             "ok",
@@ -162,10 +190,8 @@ pub fn main() -> Result<(), Failure> {
         )?;
     }
     let text = record.to_toml();
-    refuse_secrets(
-        &text,
-        &secrets.iter().map(String::as_str).collect::<Vec<_>>(),
-    )?;
+    let secret_refs: Vec<&str> = secrets.iter().map(String::as_str).collect();
+    refuse_secrets(&text, &secret_refs)?;
     let records = flag(&args, "--records").unwrap_or_else(|_| {
         layout
             .root
@@ -176,14 +202,11 @@ pub fn main() -> Result<(), Failure> {
     fs::create_dir_all(&records)?;
     fs::write(records.join(format!("{}.toml", id.as_str())), &text)?;
     if result.is_err() {
-        let _ = fs::copy(
-            layout.data.join("server.log"),
-            records.join(format!("{}.server.log", id.as_str())),
-        );
+        if let Ok(log) = fs::read(layout.data.join("server.log")) {
+            // The server log goes into the records only after the secrets of the run were looked for in it.
+            let text = log_for_records(&String::from_utf8_lossy(&log), &secret_refs);
+            fs::write(records.join(format!("{}.server.log", id.as_str())), text)?;
+        }
     }
-    if layout.contains(&layout.root) {
-        fs::remove_dir_all(&layout.root)?;
-    }
-    fs::remove_file(&lock)?;
     result
 }

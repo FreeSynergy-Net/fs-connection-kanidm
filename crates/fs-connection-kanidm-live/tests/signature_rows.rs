@@ -60,3 +60,14 @@ fn the_primary_fingerprint_is_the_one_after_pub() {
     assert_eq!(primary_fingerprint(&colons).as_deref(), Some(KEY));
     assert_eq!(primary_fingerprint("sub:u:::\n"), None);
 }
+
+#[test]
+fn gpg_is_taken_from_an_absolute_place_that_exists_and_never_from_a_search() {
+    use fs_connection_kanidm_live::gpg_program;
+    assert_eq!(
+        gpg_program(&["/nonexistent/gpg", "/bin/sh"]).unwrap(),
+        "/bin/sh"
+    );
+    assert!(gpg_program(&["gpg", "relative/gpg", "/nonexistent/gpg"]).is_err());
+    assert!(gpg_program(&[]).is_err());
+}

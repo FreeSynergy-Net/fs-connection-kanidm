@@ -116,3 +116,12 @@ pub fn refuse_secrets(text: &str, secrets: &[&str]) -> Result<(), RecordError> {
         None => Ok(()),
     }
 }
+
+/// The text of the server log as it may go into the records: the log itself, or a short note when it holds one of the secrets of the run.
+#[must_use]
+pub fn log_for_records(log: &str, secrets: &[&str]) -> String {
+    match refuse_secrets(log, secrets) {
+        Ok(()) => log.to_owned(),
+        Err(_) => "the server log is withheld: it holds a secret of the run\n".to_owned(),
+    }
+}

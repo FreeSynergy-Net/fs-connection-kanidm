@@ -9,19 +9,25 @@
 #![warn(clippy::pedantic)]
 
 mod gpg;
+mod guard;
 mod layout;
 mod process;
 mod ready;
 mod record;
 mod release;
 mod render;
+mod stage;
 mod tls;
 
-pub use gpg::{SignatureRefusal, judge_signature, primary_fingerprint, verify_with_gpg};
+pub use gpg::{
+    SignatureRefusal, gpg_program, judge_signature, primary_fingerprint, verify_with_gpg,
+};
+pub use guard::RunGuard;
 pub use layout::{LayoutError, RunId, RunLayout};
 pub use process::{Outcome, OwnChild, ProcessError, StatInfo, parse_stat};
 pub use ready::{ReadyError, wait_ready};
-pub use record::{Record, RecordError, refuse_secrets};
+pub use record::{Record, RecordError, log_for_records, refuse_secrets};
 pub use release::{ReleaseError, Sums, unpack_release, verify_file};
 pub use render::{RenderError, render, service_values, set_bind_address, throwaway_vault};
+pub use stage::stage_release;
 pub use tls::{Tls, TlsError, throwaway_tls};
