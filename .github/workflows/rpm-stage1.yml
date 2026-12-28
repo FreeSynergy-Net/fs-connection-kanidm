@@ -20,7 +20,6 @@ jobs:
   stage1:
     runs-on: ubuntu-24.04
     env:
-      GH_TOKEN: ${{ github.token }}
       # The primary key of the FreeSynergy release signer; the same value as [signing] key_fingerprint of fs-service-kanidm/mirror.toml (card: read it from there).
       FINGERPRINT: 16A4A3EE563AEF51FCF0C55DED7B57C4A1904342
     steps:
@@ -29,6 +28,9 @@ jobs:
           persist-credentials: false
       - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@501942fa6d842ef5c25a7a05fb8c45afb8e627d4
       - name: Fetch the release files (one download each, into a folder of the runner)
+        env:
+          # The token is on THIS step only: the build scripts of the dependencies that cargo runs later never see it.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           dir="$RUNNER_TEMP/releases"
@@ -46,10 +48,12 @@ jobs:
       - name: Install the tools the example calls (rpm and gpg, from the distribution)
         run: sudo apt-get install -y --no-install-recommends rpm gnupg
       - name: Run the check
+        env:
+          REQUIRE_CLOSED: ${{ inputs.require-closed }}
         run: |
           set -eu
           flag=""
-          if [ "${{ inputs.require-closed }}" = "true" ]; then flag="--require-closed"; fi
+          if [ "$REQUIRE_CLOSED" = "true" ]; then flag="--require-closed"; fi
           cargo run -p fs-connection-kanidm-live --example rpm_stage1 -- \
             --base "$RUNNER_TEMP/stage1" --releases "$RUNNER_TEMP/releases" \
             --key "$RUNNER_TEMP/FreeSynergy-release-key.pgp" --fingerprint "$FINGERPRINT" \

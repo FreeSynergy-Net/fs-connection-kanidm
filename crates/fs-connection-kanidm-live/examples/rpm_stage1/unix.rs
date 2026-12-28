@@ -32,7 +32,9 @@ fn private_dir(path: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The plain names (no link, no dot) of the entries of `dir` that are of the wanted kind, sorted.
+/// The names of the entries of `dir` that are of the wanted kind, sorted. An entry that has the wanted ending but is a link, a FIFO or another
+/// kind of file is NOT skipped: it is a refusal (a swapped file must turn the run red, never vanish from the set). For the folder of releases
+/// (`ending` empty) every entry must be a real folder.
 fn names(dir: &Path, want_dirs: bool, ending: &str) -> Result<Vec<String>, Failure> {
     let mut out = Vec::new();
     for entry in fs::read_dir(dir)? {
@@ -42,14 +44,23 @@ fn names(dir: &Path, want_dirs: bool, ending: &str) -> Result<Vec<String>, Failu
             .file_name()
             .into_string()
             .map_err(|_| "a name that is not text")?;
+        if name.starts_with('.') || !name.ends_with(ending) {
+            continue;
+        }
         let right_kind = if want_dirs {
             kind.is_dir()
         } else {
             kind.is_file()
         };
-        if right_kind && !kind.is_symlink() && name.ends_with(ending) && !name.starts_with('.') {
-            out.push(name);
+        if kind.is_symlink() || !right_kind {
+            return Err(format!(
+                "{}: not a plain {} (a link or another kind of file is refused)",
+                dir.join(&name).display(),
+                if want_dirs { "folder" } else { "file" }
+            )
+            .into());
         }
+        out.push(name);
     }
     out.sort();
     Ok(out)
