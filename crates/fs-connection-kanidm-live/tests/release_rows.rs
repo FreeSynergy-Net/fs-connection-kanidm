@@ -93,3 +93,26 @@ fn a_link_source_is_refused_at_the_open_itself() {
     // nothing was copied
     assert!(!into.path().join("link").exists());
 }
+
+#[test]
+fn a_fifo_source_is_refused_without_blocking() {
+    use fs_connection_kanidm_live::stage_release;
+    use rustix::fs::{CWD, FileType, Mode, mknodat};
+    let from = tempfile::tempdir().unwrap();
+    let into = tempfile::tempdir().unwrap();
+    mknodat(
+        CWD,
+        from.path().join("pipe"),
+        FileType::Fifo,
+        Mode::RUSR | Mode::WUSR,
+        0,
+    )
+    .unwrap();
+    // an open for reading without `NONBLOCK` would wait here for a writer that never comes
+    let err = stage_release(from.path(), into.path(), &["pipe"]).unwrap_err();
+    assert!(
+        matches!(&err, ReleaseError::Io(m) if m == "pipe: not a regular file"),
+        "{err:?}"
+    );
+    assert!(!into.path().join("pipe").exists());
+}

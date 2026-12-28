@@ -16,3 +16,4 @@
 - [ ] Card CK-17 (28.12.2026): the values of `service.toml` are read through the `ServiceSpec` of `fs-os-unix-peer` once it is released, so the live run checks the same derived names and roots as the installer.
 - [ ] Card CK-18 (28.12.2026): `gpg` is run from an absolute place (`/usr/bin/gpg`, `/usr/local/bin/gpg`); the OpenPGP crate (card CK-8) replaces the program altogether.
 - [x] (28.12.2026) Done: the source release files are opened with `NOFOLLOW` and judged by the open handle (`stage_release`); a PEM secret is also found by any single body line (`refuse_secrets`).
+- [x] (28.12.2026) Done: the source of `stage_release` is opened with `NONBLOCK` as well, so a FIFO is refused as "not a regular file" and the open does not wait for a writer (row `a_fifo_source_is_refused_without_blocking`).

@@ -27,10 +27,10 @@ pub fn stage_release(from: &Path, into: &Path, names: &[&str]) -> Result<(), Rel
             return Err(ReleaseError::Io(format!("`{name}` is not one plain name")));
         }
         let source = from.join(name);
-        // One open, no path read twice: `NOFOLLOW` makes a link fail at the open itself (no lstat before it that a swap could slip behind).
+        // One open, no path read twice: `NOFOLLOW` makes a link fail at the open itself (no lstat before it that a swap could slip behind); `NONBLOCK` makes the open of a FIFO return at once, so the regular-file check below refuses it instead of the open waiting for a writer.
         let fd = rustix::fs::open(
             &source,
-            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
         )
         .map_err(|e| {
