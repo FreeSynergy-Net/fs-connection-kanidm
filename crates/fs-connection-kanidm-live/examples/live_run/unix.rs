@@ -201,12 +201,12 @@ pub fn main() -> Result<(), Failure> {
     });
     fs::create_dir_all(&records)?;
     fs::write(records.join(format!("{}.toml", id.as_str())), &text)?;
-    if result.is_err() {
-        if let Ok(log) = fs::read(layout.data.join("server.log")) {
-            // The server log goes into the records only after the secrets of the run were looked for in it.
-            let text = log_for_records(&String::from_utf8_lossy(&log), &secret_refs);
-            fs::write(records.join(format!("{}.server.log", id.as_str())), text)?;
-        }
+    if result.is_err()
+        && let Ok(log) = fs::read(layout.data.join("server.log"))
+    {
+        // The server log goes into the records only after the secrets of the run were looked for in it.
+        let text = log_for_records(&String::from_utf8_lossy(&log), &secret_refs);
+        fs::write(records.join(format!("{}.server.log", id.as_str())), text)?;
     }
     result
 }
