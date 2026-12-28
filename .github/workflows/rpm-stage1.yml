@@ -50,7 +50,7 @@ jobs:
           set -eu
           flag=""
           if [ "${{ inputs.require-closed }}" = "true" ]; then flag="--require-closed"; fi
-          cargo run -p fs-connection-kanidm-live --example rpm_stage1 --locked -- \
+          cargo run -p fs-connection-kanidm-live --example rpm_stage1 -- \
             --base "$RUNNER_TEMP/stage1" --releases "$RUNNER_TEMP/releases" \
             --key "$RUNNER_TEMP/FreeSynergy-release-key.pgp" --fingerprint "$FINGERPRINT" \
             --stamp "$(date -u +%Y%m%dT%H%M%SZ)" --records "$RUNNER_TEMP/records" $flag
