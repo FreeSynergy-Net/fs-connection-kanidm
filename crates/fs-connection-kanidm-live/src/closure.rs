@@ -86,7 +86,7 @@ fn split_line(line: &str) -> Result<(String, Option<(Op, String)>), ClosureError
     match words.as_slice() {
         [name] => Ok(((*name).to_owned(), None)),
         [name, op, version] => op_of(op)
-            .map(|o| ((*name).to_owned(), Some((o, (*version).to_owned()))))
+            .map(|operator| ((*name).to_owned(), Some((operator, (*version).to_owned()))))
             .ok_or_else(|| ClosureError::BadLine(line.to_owned())),
         _ => Err(ClosureError::BadLine(line.to_owned())),
     }
@@ -106,7 +106,11 @@ fn is_system(name: &str) -> bool {
 /// [`ClosureError`] for a line of another shape or an answer over the bound.
 pub fn parse_requires(text: &str) -> Result<Vec<Requirement>, ClosureError> {
     let mut out = Vec::new();
-    for (count, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+    for (count, line) in text
+        .lines()
+        .filter(|text| !text.trim().is_empty())
+        .enumerate()
+    {
         if count >= MAX_LINES {
             return Err(ClosureError::TooManyLines);
         }
@@ -124,7 +128,11 @@ pub fn parse_requires(text: &str) -> Result<Vec<Requirement>, ClosureError> {
 /// [`ClosureError`] for a line of another shape (a comparison other than `=`) or an answer over the bound.
 pub fn parse_provides(text: &str) -> Result<Vec<Provision>, ClosureError> {
     let mut out = Vec::new();
-    for (count, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
+    for (count, line) in text
+        .lines()
+        .filter(|text| !text.trim().is_empty())
+        .enumerate()
+    {
         if count >= MAX_LINES {
             return Err(ClosureError::TooManyLines);
         }
@@ -142,21 +150,22 @@ pub fn parse_provides(text: &str) -> Result<Vec<Provision>, ClosureError> {
 /// Compares two versions by their dot parts (a release after `-` is not read): numbers as numbers, anything else as text, a missing part as 0.
 #[must_use]
 pub fn compare_versions(left: &str, right: &str) -> Ordering {
-    let parts = |v: &str| -> Vec<String> {
-        v.split('-')
+    let parts = |version: &str| -> Vec<String> {
+        version
+            .split('-')
             .next()
             .unwrap_or("")
             .split('.')
             .map(str::to_owned)
             .collect()
     };
-    let (a, b) = (parts(left), parts(right));
-    for at in 0..a.len().max(b.len()) {
-        let x = a.get(at).map_or("0", String::as_str);
-        let y = b.get(at).map_or("0", String::as_str);
-        let order = match (x.parse::<u64>(), y.parse::<u64>()) {
-            (Ok(m), Ok(n)) => m.cmp(&n),
-            _ => x.cmp(y),
+    let (left_parts, right_parts) = (parts(left), parts(right));
+    for at in 0..left_parts.len().max(right_parts.len()) {
+        let left_part = left_parts.get(at).map_or("0", String::as_str);
+        let right_part = right_parts.get(at).map_or("0", String::as_str);
+        let order = match (left_part.parse::<u64>(), right_part.parse::<u64>()) {
+            (Ok(left_number), Ok(right_number)) => left_number.cmp(&right_number),
+            _ => left_part.cmp(right_part),
         };
         if order != Ordering::Equal {
             return order;
@@ -229,8 +238,8 @@ pub fn solve(packages: &[PackageFacts]) -> Result<Plan, ClosureError> {
     let mut unmet = Vec::new();
     for (from, p) in packages.iter().enumerate() {
         for need in &p.requires {
-            let provider = packages.iter().position(|q| {
-                q.provides.iter().any(|pr| {
+            let provider = packages.iter().position(|other| {
+                other.provides.iter().any(|pr| {
                     pr.name == need.name && fits(pr.version.as_deref(), need.constraint.as_ref())
                 })
             });
@@ -246,7 +255,7 @@ pub fn solve(packages: &[PackageFacts]) -> Result<Plan, ClosureError> {
     }
     let groups = crate::scc::components(&edges)
         .iter()
-        .map(|g| g.iter().map(|&i| packages[i].name.clone()).collect())
+        .map(|group| group.iter().map(|&at| packages[at].name.clone()).collect())
         .collect();
     Ok(Plan { unmet, groups })
 }
