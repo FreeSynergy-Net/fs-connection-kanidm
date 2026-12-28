@@ -4,7 +4,7 @@
 //! listed is refused. The signature of the files is checked by [`crate::verify_with_gpg`] before this list is trusted.
 
 use std::collections::BTreeMap;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -86,7 +86,7 @@ pub fn verify_file(dir: &Path, name: &str, sums: &Sums) -> Result<(), ReleaseErr
     let mut file =
         File::open(dir.join(name)).map_err(|e| ReleaseError::Io(format!("{name}: {e}")))?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
     loop {
         let n = file
             .read(&mut buffer)
@@ -96,11 +96,10 @@ pub fn verify_file(dir: &Path, name: &str, sums: &Sums) -> Result<(), ReleaseErr
         }
         hasher.update(&buffer[..n]);
     }
-    let got: String = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let mut got = String::with_capacity(64);
+    for b in hasher.finalize() {
+        let _ = write!(got, "{b:02x}");
+    }
     if got == want {
         Ok(())
     } else {

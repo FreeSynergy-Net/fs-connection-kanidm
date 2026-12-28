@@ -5,6 +5,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::fs::DirBuilder;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -96,10 +97,14 @@ impl RunLayout {
     /// # Errors
     /// [`LayoutError::BadBase`] when `base` is not absolute or has a `.` or `..` part.
     pub fn new(base: &Path, id: &RunId) -> Result<Self, LayoutError> {
+        // `Path::components` drops a `.` in the middle (`/srv/./x`) and an empty part (`/srv//x`), so the parts are read from the raw bytes.
         let plain = base.is_absolute()
             && base
-                .components()
-                .all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
+                .as_os_str()
+                .as_bytes()
+                .split(|b| *b == b'/')
+                .skip(1)
+                .all(|part| !part.is_empty() && part != b"." && part != b"..");
         if !plain {
             return Err(LayoutError::BadBase);
         }

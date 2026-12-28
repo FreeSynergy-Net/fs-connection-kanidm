@@ -4,7 +4,7 @@
 //! known, or a placeholder that is not closed, is an error and never an empty text. Pure: no file, no clock, no network.
 
 use std::collections::BTreeMap;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::path::Path;
 
 /// Why a template could not be rendered.
@@ -129,7 +129,7 @@ pub fn set_bind_address(config: &str, address: &str) -> Result<String, RenderErr
     let mut out = String::with_capacity(config.len());
     for line in config.split_inclusive('\n') {
         if is_line(line) {
-            out.push_str(&format!("bindaddress = \"{address}\"\n"));
+            let _ = writeln!(out, "bindaddress = \"{address}\"");
         } else {
             out.push_str(line);
         }
