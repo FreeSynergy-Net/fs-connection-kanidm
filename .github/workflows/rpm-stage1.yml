@@ -1,0 +1,58 @@
+# Stage 1 of the install of the people program (nothing is installed): fetch the signed rpm files of the six releases (one GET each), then run the
+# example `rpm_stage1` of fs-connection-kanidm-live: digest, signature, what each file requires and provides, the cycles and the requirements no file answers.
+# Started by hand (workflow_dispatch) until the runner pool has its own place for it (card CK-11). The record is uploaded as an artifact.
+name: rpm-stage1
+on:
+  workflow_dispatch:
+    inputs:
+      require-closed:
+        description: "Red when a requirement is answered by no file or the files form a cycle"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  stage1:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # The primary key of the FreeSynergy release signer; the same value as [signing] key_fingerprint of fs-service-kanidm/mirror.toml (card: read it from there).
+      FINGERPRINT: 16A4A3EE563AEF51FCF0C55DED7B57C4A1904342
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: FreeSynergy-Net/fs-tool-release/actions/setup-rust@501942fa6d842ef5c25a7a05fb8c45afb8e627d4
+      - name: Fetch the release files (one download each, into a folder of the runner)
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/releases"
+          mkdir -p "$dir"
+          fetch() { # repo tag asset...
+            repo="$1"; tag="$2"; shift 2
+            mkdir -p "$dir/$repo-$tag"
+            for asset in "$@"; do gh release download "$tag" -R "FreeSynergy-Net/$repo" -p "$asset" -D "$dir/$repo-$tag"; done
+          }
+          fetch fs-people v0.0.20 fs-people-0.0.20-1.noarch.rpm fs-people-0.0.20-1.noarch.rpm.asc fs-frontend-people-people-manager-0.0.20-1.noarch.rpm fs-frontend-people-people-manager-0.0.20-1.noarch.rpm.asc SHA256SUMS.txt
+          fetch fs-module-person v0.9.1 fs-module-person-0.9.1-1.x86_64.rpm fs-module-person-0.9.1-1.x86_64.rpm.asc SHA256SUMS.txt
+          fetch fs-kernel-starter v0.15.11 fs-starter-0.15.11-1.x86_64.rpm fs-starter-0.15.11-1.x86_64.rpm.asc SHA256SUMS.txt
+          fetch fs-module-setting v0.13.0 fs-module-settings-0.13.0-1.x86_64.rpm fs-module-settings-0.13.0-1.x86_64.rpm.asc SHA256SUMS.txt
+          gh release download v1.12.1 -R FreeSynergy-Net/fs-service-kanidm -p FreeSynergy-release-key.pgp -D "$RUNNER_TEMP"
+      - name: Install the tools the example calls (rpm and gpg, from the distribution)
+        run: sudo apt-get install -y --no-install-recommends rpm gnupg
+      - name: Run the check
+        run: |
+          set -eu
+          flag=""
+          if [ "${{ inputs.require-closed }}" = "true" ]; then flag="--require-closed"; fi
+          cargo run -p fs-connection-kanidm-live --example rpm_stage1 --locked -- \
+            --base "$RUNNER_TEMP/stage1" --releases "$RUNNER_TEMP/releases" \
+            --key "$RUNNER_TEMP/FreeSynergy-release-key.pgp" --fingerprint "$FINGERPRINT" \
+            --stamp "$(date -u +%Y%m%dT%H%M%SZ)" --records "$RUNNER_TEMP/records" $flag
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: rpm-stage1-record
+          path: ${{ runner.temp }}/records

@@ -8,6 +8,7 @@
 #![deny(missing_docs)]
 #![warn(clippy::pedantic)]
 
+mod closure;
 mod gpg;
 mod guard;
 mod layout;
@@ -16,9 +17,14 @@ mod ready;
 mod record;
 mod release;
 mod render;
+mod scc;
 mod stage;
 mod tls;
 
+pub use closure::{
+    ClosureError, MAX_LINES, MAX_PACKAGES, Op, PackageFacts, Plan, Provision, Requirement, Unmet,
+    compare_versions, parse_provides, parse_requires, solve,
+};
 pub use gpg::{
     SignatureRefusal, gpg_program, judge_signature, primary_fingerprint, verify_with_gpg,
 };
