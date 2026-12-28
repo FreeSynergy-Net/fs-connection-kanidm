@@ -1,8 +1,11 @@
 # Stage 1 of the install of the people program (nothing is installed): fetch the signed rpm files of the six releases (one GET each), then run the
 # example `rpm_stage1` of fs-connection-kanidm-live: digest, signature, what each file requires and provides, the cycles and the requirements no file answers.
-# Started by hand (workflow_dispatch) until the runner pool has its own place for it (card CK-11). The record is uploaded as an artifact.
+# Started by hand (workflow_dispatch, once the file is on the default branch) until the runner pool has its own place for it (card CK-11). The record is uploaded as an artifact.
 name: rpm-stage1
 on:
+  # The push of this one branch is for the first record (a dispatch needs the file on the default branch); it goes when the file lands.
+  push:
+    branches: [unreviewed/rpm-stage1]
   workflow_dispatch:
     inputs:
       require-closed:
