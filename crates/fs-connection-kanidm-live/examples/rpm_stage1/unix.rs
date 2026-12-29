@@ -68,8 +68,10 @@ fn names(dir: &Path, want_dirs: bool, ending: &str) -> Result<Vec<String>, Failu
 
 fn expected_fingerprint(mirror_toml: &Path) -> Result<String, Failure> {
     let table: toml::Table = fs::read_to_string(mirror_toml)?.parse()?;
-    Ok(table["signing"]["key_fingerprint"]
-        .as_str()
+    Ok(table
+        .get("signing")
+        .and_then(|signing| signing.get("key_fingerprint"))
+        .and_then(toml::Value::as_str)
         .ok_or("mirror.toml has no [signing] key_fingerprint")?
         .to_owned())
 }
