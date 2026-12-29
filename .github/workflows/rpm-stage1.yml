@@ -16,9 +16,6 @@ permissions:
 jobs:
   stage1:
     runs-on: ubuntu-24.04
-    env:
-      # The primary key of the FreeSynergy release signer; the same value as [signing] key_fingerprint of fs-service-kanidm/mirror.toml (card: read it from there).
-      FINGERPRINT: 16A4A3EE563AEF51FCF0C55DED7B57C4A1904342
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +39,8 @@ jobs:
           fetch fs-kernel-starter v0.15.11 fs-starter-0.15.11-1.x86_64.rpm fs-starter-0.15.11-1.x86_64.rpm.asc SHA256SUMS.txt
           fetch fs-module-setting v0.13.0 fs-module-settings-0.13.0-1.x86_64.rpm fs-module-settings-0.13.0-1.x86_64.rpm.asc SHA256SUMS.txt
           gh release download v1.12.1 -R FreeSynergy-Net/fs-service-kanidm -p FreeSynergy-release-key.pgp -D "$RUNNER_TEMP"
+          # The pinned fingerprint is [signing] key_fingerprint of mirror.toml at a fixed commit of the service repo (one place, never typed here).
+          gh api "repos/FreeSynergy-Net/fs-service-kanidm/contents/mirror.toml?ref=7e8f664b3a97181430c8c32a668557a327f43b24" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/mirror.toml"
       - name: Install the tools the example calls (rpm and gpg, from the distribution)
         run: sudo apt-get install -y --no-install-recommends rpm gnupg
       - name: Run the check
@@ -53,7 +52,7 @@ jobs:
           if [ "$REQUIRE_CLOSED" = "true" ]; then flag="--require-closed"; fi
           cargo run -p fs-connection-kanidm-live --example rpm_stage1 -- \
             --base "$RUNNER_TEMP/stage1" --releases "$RUNNER_TEMP/releases" \
-            --key "$RUNNER_TEMP/FreeSynergy-release-key.pgp" --fingerprint "$FINGERPRINT" \
+            --key "$RUNNER_TEMP/FreeSynergy-release-key.pgp" --mirror-toml "$RUNNER_TEMP/mirror.toml" \
             --stamp "$(date -u +%Y%m%dT%H%M%SZ)" --records "$RUNNER_TEMP/records" $flag
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

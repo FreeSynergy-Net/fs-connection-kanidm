@@ -44,7 +44,7 @@ fn names(dir: &Path, want_dirs: bool, ending: &str) -> Result<Vec<String>, Failu
             .file_name()
             .into_string()
             .map_err(|_| "a name that is not text")?;
-        if name.starts_with('.') || !name.ends_with(ending) {
+        if !name.ends_with(ending) {
             continue;
         }
         let right_kind = if want_dirs {
@@ -64,6 +64,14 @@ fn names(dir: &Path, want_dirs: bool, ending: &str) -> Result<Vec<String>, Failu
     }
     out.sort();
     Ok(out)
+}
+
+fn expected_fingerprint(mirror_toml: &Path) -> Result<String, Failure> {
+    let table: toml::Table = fs::read_to_string(mirror_toml)?.parse()?;
+    Ok(table["signing"]["key_fingerprint"]
+        .as_str()
+        .ok_or("mirror.toml has no [signing] key_fingerprint")?
+        .to_owned())
 }
 
 fn rpm_query(layout: &RunLayout, file: &Path, what: &str) -> Result<String, Failure> {
@@ -92,7 +100,7 @@ fn run(
     record: &mut Record,
 ) -> Result<(usize, usize), Failure> {
     let key = flag(args, "--key")?;
-    let fingerprint = flag(args, "--fingerprint")?.to_string_lossy().into_owned();
+    let fingerprint = expected_fingerprint(&flag(args, "--mirror-toml")?)?;
     let gnupg = layout.root.join("gnupg");
     private_dir(&gnupg)?;
     let staged_root = layout.root.join("staged");
